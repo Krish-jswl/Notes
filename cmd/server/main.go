@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"os"
 
-	"codeberg.org/Krish-jswl/notes/internal"
+	"github.com/Krish-jswl/notes/internal"
 	"github.com/joho/godotenv"
 	_ "github.com/lib/pq"
 )

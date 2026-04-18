@@ -1,4 +1,4 @@
-module codeberg.org/Krish-jswl/notes
+module github.com/Krish-jswl/notes
 
 go 1.24.4
 
