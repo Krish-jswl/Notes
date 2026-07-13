@@ -7,18 +7,21 @@ import (
 	"net/http"
 	"os"
 
-	"github.com/Krish-jswl/notes/internal"
+	"github.com/Krish-jswl/notes/internal/app"
+	handler "github.com/Krish-jswl/notes/internal/handlers"
+	"github.com/Krish-jswl/notes/internal/middleware"
 	"github.com/joho/godotenv"
 	_ "github.com/lib/pq"
 )
 
 func main() {
-	l := log.New(os.Stdout, "notes-api ", log.LstdFlags)
 
 	err := godotenv.Load()
 	if err != nil {
 		log.Println("No .env file found")
 	}
+
+	l := log.New(os.Stdout, "notes-api ", log.LstdFlags)
 
 	conn := os.Getenv("DB_CONN")
 
@@ -35,25 +38,32 @@ func main() {
 	}
 	fmt.Println("Successfully connected to database")
 
-	app := &internal.NotesApp{
+	application := &app.NotesApp{
 		DB: db,
 		Logger: l,
 	}
 
+	h := &handler.NotesHandler{
+		App: *application,
+	}
+
 	sm := http.NewServeMux()
 
+	sm.HandleFunc("POST /api/notes", h.CreateNote)
+	sm.HandleFunc("GET /api/getnotes", h.GetNotes)
+	sm.HandleFunc("GET /api/getnote/{id}", h.GetNote)
+	sm.HandleFunc("PUT /api/note/{id}", h.UpdateNote)
+	sm.HandleFunc("DELETE /api/note/{id}", h.DeleteNote)
 
-	sm.HandleFunc("POST /api/notes", app.CreateNote)
-	sm.HandleFunc("GET /api/getnotes/", app.GetNotes)
-	sm.HandleFunc("GET /api/getnote/{id}", app.GetNote)
-	sm.HandleFunc("PUT /api/notes/{id}", app.UpdateNote)
-	sm.HandleFunc("DELETE /api/notes/{id}", app.DeleteNote)
+	wrapped := middleware.Logging(l)(sm)
 
 	s := &http.Server{
-		Addr: ":8000",
-		Handler: sm,
+		Addr:    ":8000",
+		Handler: wrapped,
 	}
-	app.Logger.Println("starting server at port :8000 ....")
+
+	application.Logger.Println("starting server at port :8000 ....")
+
 
 	err = s.ListenAndServe()
 	if err != nil {

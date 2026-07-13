@@ -3,6 +3,10 @@
 # frontend
 frontend/
 
+# PostgreSQL
+data/
+.postgres/
+
 # Go build files
 *.exe
 *.exe~

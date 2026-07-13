@@ -1,21 +1,27 @@
-package internal
+package handler
 
 import (
 	"database/sql"
 	"encoding/json"
 	"net/http"
 	"strconv"
+
+	"github.com/Krish-jswl/notes/internal/app"
+	"github.com/Krish-jswl/notes/internal/model"
 )
 
-func (app *NotesApp) CreateNote(w http.ResponseWriter, r *http.Request) {
-	app.Logger.Println("Incoming request:", r.Method, r.URL.Path)
+type NotesHandler struct {
+	App app.NotesApp
+}
+
+func (h NotesHandler) CreateNote(w http.ResponseWriter, r *http.Request) {
 
 	if r.Method != http.MethodPost {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
 
-	var newNote Note
+	var newNote model.Note
 
 	err := json.NewDecoder(r.Body).Decode(&newNote)
 	if err != nil {
@@ -26,55 +32,54 @@ func (app *NotesApp) CreateNote(w http.ResponseWriter, r *http.Request) {
 	defer r.Body.Close()
 
 	if newNote.Title == "" || newNote.Content == "" {
-		app.Logger.Println("validation failed: empty fields")
+		h.App.Logger.Println("validation failed: empty fields")
 		http.Error(w, "Title and Content required", http.StatusBadRequest)
 		return
 	}
 
 	query := `
-INSERT INTO notes (title, content)
-VALUES ($1, $2)
-RETURNING id, created_time
+		INSERT INTO notes (title, content)
+		VALUES ($1, $2)
+		RETURNING id, created_time
 `
-	err = app.DB.QueryRow(query, newNote.Title, newNote.Content).Scan(&newNote.ID, &newNote.CreatedTime)
+	err = h.App.DB.QueryRow(query, newNote.Title, newNote.Content).Scan(&newNote.ID, &newNote.CreatedTime)
 	if err != nil {
-		app.Logger.Println("DB insert failed:", err)
+		h.App.Logger.Println("DB insert failed:", err)
 		http.Error(w, "Failed to insert note", http.StatusInternalServerError)
 		return
 	}
 
 	w.Header().Set("Content-Type", "application/json")
-	app.Logger.Println("CreatedNote called")
+	h.App.Logger.Println("CreatedNote called")
 	w.WriteHeader(http.StatusCreated)
 	json.NewEncoder(w).Encode(newNote)
 
 }
 
-func (app *NotesApp) GetNotes(w http.ResponseWriter, r *http.Request) {
-	app.Logger.Println("Incoming request:", r.Method, r.URL.Path)
+func (h NotesHandler) GetNotes(w http.ResponseWriter, r *http.Request) {
 
 	if r.Method != http.MethodGet {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
 
-	notes := []Note{}
+	notes := []model.Note{}
 
 	query := `
 SELECT id, title, content, created_time
 FROM notes
 ORDER BY created_time DESC;
 `
-	rows, err := app.DB.Query(query)
+	rows, err := h.App.DB.Query(query)
 	if err != nil {
-		app.Logger.Println("DB get all failed", err)
+		h.App.Logger.Println("DB get all failed", err)
 		http.Error(w, "Failed to get all notes", http.StatusInternalServerError)
 		return
 	}
 	defer rows.Close()
 
 	for rows.Next() {
-		var note Note
+		var note model.Note
 
 		err := rows.Scan(
 			&note.ID,
@@ -83,7 +88,7 @@ ORDER BY created_time DESC;
 			&note.CreatedTime,
 		)
 		if err != nil {
-			app.Logger.Println("Scan failed:", err)
+			h.App.Logger.Println("Scan failed:", err)
 			http.Error(w, "Failed to read notes", http.StatusInternalServerError)
 			return
 		}
@@ -92,18 +97,17 @@ ORDER BY created_time DESC;
 	}
 
 	if err := rows.Err(); err != nil {
-		app.Logger.Println("Rows error:", err)
+		h.App.Logger.Println("Rows error:", err)
 		http.Error(w, "Error reading rows", http.StatusInternalServerError)
 	}
 
 	w.Header().Set("Content-Type", "application/json")
-	app.Logger.Println("GetNotes called")
+	h.App.Logger.Println("GetNotes called")
 	json.NewEncoder(w).Encode(notes)
 
 }
 
-func (app *NotesApp) GetNote(w http.ResponseWriter, r *http.Request) {
-	app.Logger.Println("Incoming request:", r.Method, r.URL.Path)
+func (h NotesHandler) GetNote(w http.ResponseWriter, r *http.Request) {
 
 	if r.Method != http.MethodGet {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -118,10 +122,10 @@ func (app *NotesApp) GetNote(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var note Note
+	var note model.Note
 	query := `SELECT id, title, content, created_time FROM notes WHERE id = $1`
 
-	err = app.DB.QueryRow(query, id).Scan(
+	err = h.App.DB.QueryRow(query, id).Scan(
 		&note.ID,
 		&note.Title,
 		&note.Content,
@@ -133,19 +137,18 @@ func (app *NotesApp) GetNote(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "Note not found", http.StatusNotFound)
 			return
 		} else {
-			app.Logger.Println("Database error: ", err)
+			h.App.Logger.Println("Database error: ", err)
 			http.Error(w, "Internal server error", http.StatusInternalServerError)
 		}
 		return
 	}
 
 	w.Header().Set("Content-Type", "application/json")
-	app.Logger.Println("GetNote called")
+	h.App.Logger.Println("GetNote called")
 	json.NewEncoder(w).Encode(note)
 }
 
-func (app *NotesApp) UpdateNote(w http.ResponseWriter, r *http.Request) {
-	app.Logger.Println("Incoming request:", r.Method, r.URL.Path)
+func (h NotesHandler) UpdateNote(w http.ResponseWriter, r *http.Request) {
 
 	if r.Method != http.MethodPut {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -160,7 +163,7 @@ func (app *NotesApp) UpdateNote(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var note Note
+	var note model.Note
 	err = json.NewDecoder(r.Body).Decode(&note)
 	if err != nil {
 		http.Error(w, "Invalid JSON body", http.StatusBadRequest)
@@ -170,16 +173,16 @@ func (app *NotesApp) UpdateNote(w http.ResponseWriter, r *http.Request) {
 
 	query := `UPDATE notes SET title = $1, content = $2 WHERE id = $3`
 
-	result, err := app.DB.Exec(query, note.Title, note.Content, id)
+	result, err := h.App.DB.Exec(query, note.Title, note.Content, id)
 	if err != nil {
-		app.Logger.Println("Database error during update:", err)
+		h.App.Logger.Println("Database error during update:", err)
 		http.Error(w, "Internal server error", http.StatusInternalServerError)
 		return
 	}
 
 	rowsAffected, err := result.RowsAffected()
 	if err != nil {
-		app.Logger.Println("Error checking rows affected")
+		h.App.Logger.Println("Error checking rows affected")
 		http.Error(w, "Internal server error", http.StatusInternalServerError)
 		return
 	}
@@ -194,8 +197,7 @@ func (app *NotesApp) UpdateNote(w http.ResponseWriter, r *http.Request) {
 	w.Write([]byte(`{"message": "Note updated successfully"}`))
 }
 
-func (app *NotesApp) DeleteNote(w http.ResponseWriter, r *http.Request) {
-	app.Logger.Println("Incoming request:", r.Method, r.URL.Path)
+func (h NotesHandler) DeleteNote(w http.ResponseWriter, r *http.Request) {
 
 	if r.Method != http.MethodDelete {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -212,16 +214,16 @@ func (app *NotesApp) DeleteNote(w http.ResponseWriter, r *http.Request) {
 
 	query := `DELETE FROM notes WHERE id = $1`
 
-	result, err := app.DB.Exec(query, id)
+	result, err := h.App.DB.Exec(query, id)
 	if err != nil {
-		app.Logger.Println("Database error during deletion:", err)
+		h.App.Logger.Println("Database error during deletion:", err)
 		http.Error(w, "Internal server error", http.StatusInternalServerError)
 		return
 	}
 
 	rowsAffected, err := result.RowsAffected()
 	if err != nil {
-		app.Logger.Println("Error checking rows affected:", err)
+		h.App.Logger.Println("Error checking rows affected:", err)
 		http.Error(w, "Internal server error", http.StatusInternalServerError)
 		return
 	}
