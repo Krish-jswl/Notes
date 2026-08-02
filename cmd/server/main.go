@@ -49,6 +49,8 @@ func main() {
 
 	sm := http.NewServeMux()
 
+	sm.HandleFunc("GET /", h.Home)
+
 	sm.HandleFunc("POST /api/notes", h.CreateNote)
 	sm.HandleFunc("GET /api/getnotes", h.GetNotes)
 	sm.HandleFunc("GET /api/getnote/{id}", h.GetNote)

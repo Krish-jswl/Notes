@@ -16,11 +16,6 @@ type NotesHandler struct {
 
 func (h NotesHandler) CreateNote(w http.ResponseWriter, r *http.Request) {
 
-	if r.Method != http.MethodPost {
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
-		return
-	}
-
 	var newNote model.Note
 
 	err := json.NewDecoder(r.Body).Decode(&newNote)
@@ -57,54 +52,14 @@ func (h NotesHandler) CreateNote(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h NotesHandler) GetNotes(w http.ResponseWriter, r *http.Request) {
-
-	if r.Method != http.MethodGet {
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
-		return
-	}
-
-	notes := []model.Note{}
-
-	query := `
-SELECT id, title, content, created_time
-FROM notes
-ORDER BY created_time DESC;
-`
-	rows, err := h.App.DB.Query(query)
+	notes, err := h.GetAllNotes()
 	if err != nil {
-		h.App.Logger.Println("DB get all failed", err)
-		http.Error(w, "Failed to get all notes", http.StatusInternalServerError)
+		http.Error(w, "Failed to get notes", http.StatusInternalServerError)
 		return
-	}
-	defer rows.Close()
-
-	for rows.Next() {
-		var note model.Note
-
-		err := rows.Scan(
-			&note.ID,
-			&note.Title,
-			&note.Content,
-			&note.CreatedTime,
-		)
-		if err != nil {
-			h.App.Logger.Println("Scan failed:", err)
-			http.Error(w, "Failed to read notes", http.StatusInternalServerError)
-			return
-		}
-
-		notes = append(notes, note)
-	}
-
-	if err := rows.Err(); err != nil {
-		h.App.Logger.Println("Rows error:", err)
-		http.Error(w, "Error reading rows", http.StatusInternalServerError)
 	}
 
 	w.Header().Set("Content-Type", "application/json")
-	h.App.Logger.Println("GetNotes called")
 	json.NewEncoder(w).Encode(notes)
-
 }
 
 func (h NotesHandler) GetNote(w http.ResponseWriter, r *http.Request) {
@@ -236,4 +191,43 @@ func (h NotesHandler) DeleteNote(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
 	w.Write([]byte(`{"message": "Note deleted successfully"}`))
+}
+
+// for htmx
+func (h NotesHandler) GetAllNotes() ([]model.Note, error) {
+	notes := []model.Note{}
+
+	query := `
+	SELECT id, title, content, created_time
+	FROM notes
+	ORDER BY created_time DESC;
+	`
+
+	rows, err := h.App.DB.Query(query)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var note model.Note
+
+		err := rows.Scan(
+			&note.ID,
+			&note.Title,
+			&note.Content,
+			&note.CreatedTime,
+		)
+		if err != nil {
+			return nil, err
+		}
+
+		notes = append(notes, note)
+	}
+
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+
+	return notes, nil
 }
